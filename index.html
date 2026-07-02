@@ -206,8 +206,8 @@ body {
 </div>
 
 <script>
-const CATS = ["Rent","Groceries","Food/Swiggy","Transport","Personal Care","Entertainment","Medical","Investment","Subscription","Miscellaneous"];
-const COLORS = {"Rent":"#E74C3C","Groceries":"#27AE60","Food/Swiggy":"#F39C12","Transport":"#3498DB","Personal Care":"#9B59B6","Entertainment":"#1ABC9C","Medical":"#E67E22","Investment":"#2ECC71","Subscription":"#34495E","Miscellaneous":"#95A5A6"};
+const CATS = ["Rent","Groceries","Food/Swiggy","Transport","Personal Care","Entertainment","Medical","Investment","Subscription","Home Setup","Miscellaneous"];
+const COLORS = {"Rent":"#E74C3C","Groceries":"#27AE60","Food/Swiggy":"#F39C12","Transport":"#3498DB","Personal Care":"#9B59B6","Entertainment":"#1ABC9C","Medical":"#E67E22","Investment":"#2ECC71","Subscription":"#34495E","Home Setup":"#D4A017","Miscellaneous":"#95A5A6"};
 const KW = {
   "Rent":["rent","landlord","owner","makaan"],
   "Groceries":["grocery","groceries","kirana","vegetables","sabzi","fruits","milk","doodh","bigbasket","zepto","blinkit","dmart","instamart"],
@@ -218,10 +218,11 @@ const KW = {
   "Medical":["doctor","hospital","clinic","medicine","pharmacy","tablet","injection","checkup","health"],
   "Investment":["sip","mutual fund","investment","elss","ppf","nps","stock","fd","groww","zerodha"],
   "Subscription":["claude","chatgpt","openai","subscription","youtube","apple","google","domain","hosting"],
+  "Home Setup":["furniture","mattress","sofa","curtain","curtains","blinds","appliance","decor","kitchenware","utensils","router","wifi","fan","lamp","shelf","wardrobe","ro","purifier","cot","chair","stove","fridge","refrigerator","washing machine","geyser","bed","installation","install","setup","electrician","plumber","carpenter"],
   "Miscellaneous":[]
 };
 const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const CAT_TYPE={"Rent":"fixed","Subscription":"fixed","Investment":"fixed","Groceries":"variable","Food/Swiggy":"variable","Transport":"variable","Personal Care":"variable","Entertainment":"variable","Medical":"variable","Miscellaneous":"variable"};
+const CAT_TYPE={"Rent":"fixed","Subscription":"fixed","Investment":"fixed","Groceries":"variable","Food/Swiggy":"variable","Transport":"variable","Personal Care":"variable","Entertainment":"variable","Medical":"variable","Home Setup":"variable","Miscellaneous":"variable"};
 let expenses=[], filter="All", tab="log", activeMonth="All";
 let budget={fixed:0,variable:15500};
 
