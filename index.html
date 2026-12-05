@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Kharcha">
+<meta name="apple-mobile-web-app-title" content="Kosh">
 <meta name="theme-color" content="#0D0D0D">
-<title>Kharcha</title>
+<title>Kosh</title>
 <link rel="manifest" href="manifest.json">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -136,7 +136,7 @@ body {
 <div class="header">
   <div class="header-left">
     <div class="label">Praveen · Finance</div>
-    <div class="title">Kharcha</div>
+    <div class="title">Kosh</div>
   </div>
   <div class="header-right">
     <div class="total-label">TOTAL</div>
@@ -626,16 +626,16 @@ function exportCSV(){
   if(!csv)return;
   const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
   const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");a.href=url;a.download=`kharcha_${activeMonth==="All"?today():activeMonth}.csv`;a.click();URL.revokeObjectURL(url);
+  const a=document.createElement("a");a.href=url;a.download=`kosh_${activeMonth==="All"?today():activeMonth}.csv`;a.click();URL.revokeObjectURL(url);
 }
 
 async function shareCSV(){
   const csv=getCSV();
   if(!csv)return;
-  const name=`kharcha_${activeMonth==="All"?today():activeMonth}.csv`;
+  const name=`kosh_${activeMonth==="All"?today():activeMonth}.csv`;
   const file=new File([new Blob([csv],{type:"text/csv"})],name,{type:"text/csv"});
   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file],title:"Kharcha Export"});}catch(e){}
+    try{await navigator.share({files:[file],title:"Kosh Export"});}catch(e){}
   }else{
     exportCSV();
   }

@@ -1,7 +1,7 @@
 {
-  "name": "Kharcha",
-  "short_name": "Kharcha",
-  "description": "Praveen's expense tracker",
+  "name": "Kosh",
+  "short_name": "Kosh",
+  "description": "Praveen's money tracker",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0D0D0D",
