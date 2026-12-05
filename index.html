@@ -144,6 +144,7 @@ body {
     <div class="export-row">
       <button class="export-btn" onclick="shareCSV()">⇪ Share</button>
       <button class="export-btn" onclick="exportCSV()">↓ CSV</button>
+      <button class="export-btn" onclick="toggleBulkPanel()">☑ Bulk</button>
       <button class="export-btn" onclick="document.getElementById('importFile').click()">⇧ Import</button>
     </div>
     <input type="file" id="importFile" accept=".csv" class="import-input" onchange="onImportFile(this)">
@@ -163,6 +164,7 @@ body {
 </div>
 
 <div class="input-section hidden" id="pendingBox"></div>
+<div class="input-section hidden" id="bulkBox"></div>
 
 <div class="tabs">
   <button class="tab active" id="tLog" onclick="switchTab('log')">Log</button>
@@ -460,14 +462,14 @@ function render(){
   else renderSummary();
 }
 
-function renderMonthRow(){
+function monthKeys(){
   const keys=[...new Set(expenses.map(e=>monthKeyOf(e.date)))];
-  keys.sort((a,b)=>{
-    const da=new Date("01-"+a.split("-")[0]+"-"+a.split("-")[1]);
-    const db=new Date("01-"+b.split("-")[0]+"-"+b.split("-")[1]);
-    return db-da;
-  });
-  const months=["All",...keys];
+  keys.sort((a,b)=>parseDMY("01-"+b)-parseDMY("01-"+a));
+  return keys;
+}
+
+function renderMonthRow(){
+  const months=["All",...monthKeys()];
   document.getElementById("monthRow").innerHTML=months.map(m=>
     `<button class="month-btn${activeMonth===m?" active":""}" onclick="setMonth('${m}')">${m}</button>`
   ).join("");
@@ -615,37 +617,85 @@ function editCardAnchor(){
   render();
 }
 
-function getCSV(){
-  const scope=monthFiltered();
-  if(!scope.length)return null;
-  return["Date,Description,Category,Amount,Payment Mode,Kind,Type",...scope.map(e=>`${e.date},"${e.description}",${e.category},${e.amount},${e.mode},${e.kind},${e.entryType}`)].join("\n");
+// Pure: rows -> CSV text. Description is quoted with embedded quotes doubled.
+function buildCSV(rows){
+  if(!rows.length)return null;
+  return["Date,Description,Category,Amount,Payment Mode,Kind,Type",...rows.map(e=>`${e.date},"${String(e.description).replace(/"/g,'""')}",${e.category},${e.amount},${e.mode},${e.kind},${e.entryType}`)].join("\n");
 }
 
-function exportCSV(){
-  const csv=getCSV();
-  if(!csv)return;
+function getCSV(){return buildCSV(monthFiltered());}
+
+function csvName(){return`kosh_${activeMonth==="All"?today():activeMonth}.csv`;}
+
+function downloadCSV(csv,name){
   const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
   const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");a.href=url;a.download=`kosh_${activeMonth==="All"?today():activeMonth}.csv`;a.click();URL.revokeObjectURL(url);
+  const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
 
-async function shareCSV(){
-  const csv=getCSV();
-  if(!csv)return;
-  const name=`kosh_${activeMonth==="All"?today():activeMonth}.csv`;
+async function shareOrDownloadCSV(csv,name){
   const file=new File([new Blob([csv],{type:"text/csv"})],name,{type:"text/csv"});
   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
     try{await navigator.share({files:[file],title:"Kosh Export"});}catch(e){}
   }else{
-    exportCSV();
+    downloadCSV(csv,name);
   }
 }
+
+function exportCSV(){const csv=getCSV();if(csv)downloadCSV(csv,csvName());}
+function shareCSV(){const csv=getCSV();if(csv)return shareOrDownloadCSV(csv,csvName());}
+
+// --- Bulk export: pick any set of months, get ONE combined CSV ------------
+var bulkSel=new Set();
+
+function bulkRows(){
+  return expenses.filter(e=>bulkSel.has(monthKeyOf(e.date)))
+    .sort((a,b)=>parseDMY(b.date)-parseDMY(a.date)); // stable: same-day order preserved
+}
+function bulkName(){
+  const keys=monthKeys().filter(k=>bulkSel.has(k));
+  const span=keys.length===1?keys[0]:`${keys[keys.length-1]}_to_${keys[0]}`;
+  return`kosh_${span}.csv`;
+}
+function toggleBulkPanel(){
+  const box=document.getElementById("bulkBox");
+  const open=box.className.indexOf("hidden")<0;
+  if(open){box.className="input-section hidden";return;}
+  bulkSel=new Set(activeMonth==="All"?[]:[activeMonth]);
+  box.className="input-section";
+  renderBulk();
+}
+function toggleBulkMonth(m){if(bulkSel.has(m))bulkSel.delete(m);else bulkSel.add(m);renderBulk();}
+function bulkSelectAll(){bulkSel=new Set(monthKeys());renderBulk();}
+function bulkClear(){bulkSel=new Set();renderBulk();}
+function renderBulk(){
+  const keys=monthKeys();
+  const n=bulkRows().length;
+  const chips=keys.map(k=>{
+    const c=expenses.filter(e=>monthKeyOf(e.date)===k).length;
+    return`<button class="month-btn${bulkSel.has(k)?" active":""}" onclick="toggleBulkMonth('${k}')">${bulkSel.has(k)?"✓ ":""}${k} · ${c}</button>`;
+  }).join("");
+  document.getElementById("bulkBox").innerHTML=
+    `<div class="input-label">Select months to export · ${bulkSel.size} selected · ${n} entries</div>`+
+    `<div class="month-row" style="padding:0 0 10px">${chips}</div>`+
+    `<div class="export-row" style="justify-content:flex-start">`+
+    `<button class="export-btn" onclick="bulkSelectAll()">All</button>`+
+    `<button class="export-btn" onclick="bulkClear()">Clear</button>`+
+    `<button class="export-btn" onclick="exportBulk()">↓ Export</button>`+
+    `<button class="export-btn" onclick="shareBulk()">⇪ Share</button>`+
+    `<button class="export-btn" onclick="toggleBulkPanel()">✕</button></div>`;
+}
+function exportBulk(){const csv=buildCSV(bulkRows());if(csv)downloadCSV(csv,bulkName());}
+function shareBulk(){const csv=buildCSV(bulkRows());if(csv)return shareOrDownloadCSV(csv,bulkName());}
 
 function splitCSVLine(line){
   const out=[];let cur="";let inQ=false;
   for(let i=0;i<line.length;i++){
     const ch=line[i];
-    if(ch==='"'){inQ=!inQ;continue;}
+    if(ch==='"'){
+      if(inQ&&line[i+1]==='"'){cur+='"';i++;continue;}
+      inQ=!inQ;continue;
+    }
     if(ch===","&&!inQ){out.push(cur);cur="";continue;}
     cur+=ch;
   }

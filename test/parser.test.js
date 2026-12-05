@@ -71,7 +71,7 @@ function test(name, fn) {
   }
 }
 
-console.log("Kharcha parser tests\n");
+console.log("Kosh parser tests\n");
 
 // --- A: new / expanded categories ---------------------------------------
 {
@@ -214,6 +214,62 @@ console.log("Kharcha parser tests\n");
     app.migrate();
     const after = Object.keys(app.__store).filter(k => k.startsWith("pk-kharcha-backup-")).length;
     assert.strictEqual(after, before, "migrate() ran again after the schema flag was already set");
+  });
+}
+
+// --- Bulk export ---------------------------------------------------------------
+{
+  const app = loadApp();
+  const mk = (id, date, description, amount) => ({ id, date, description, category: "Miscellaneous", amount, mode: "UPI", kind: "recurring", entryType: "expense" });
+  app.expenses = [
+    mk(1, "05-Dec-2026", "Rapido", 153),
+    mk(2, "30-Nov-2026", "Zepto", 738),
+    mk(3, "15-Oct-2026", 'Gift "special" box', 500),
+    mk(4, "02-Sep-2026", "Wifi", 678),
+  ];
+  test("monthKeys() returns months newest-first", () => {
+    assert.deepStrictEqual(Array.from(app.monthKeys()), ["Dec-2026", "Nov-2026", "Oct-2026", "Sep-2026"]);
+  });
+  test("bulk selection exports ONE csv with only the selected months", () => {
+    app.bulkSel = new Set(["Dec-2026", "Oct-2026"]);
+    const csv = app.buildCSV(app.bulkRows());
+    const lines = csv.split("\n");
+    assert.strictEqual(lines.length, 3); // header + 2 rows
+    assert.ok(lines[1].startsWith("05-Dec-2026,"));
+    assert.ok(lines[2].startsWith("15-Oct-2026,"));
+    assert.ok(!csv.includes("Zepto") && !csv.includes("Wifi"));
+  });
+  test("bulk csv keeps the same header as single-month export (import-compatible)", () => {
+    app.bulkSel = new Set(["Nov-2026"]);
+    assert.strictEqual(app.buildCSV(app.bulkRows()).split("\n")[0], app.getCSV().split("\n")[0]);
+  });
+  test("empty selection -> no csv", () => {
+    app.bulkSel = new Set();
+    assert.strictEqual(app.buildCSV(app.bulkRows()), null);
+  });
+  test("bulkName(): single month vs range", () => {
+    app.bulkSel = new Set(["Nov-2026"]);
+    assert.strictEqual(app.bulkName(), "kosh_Nov-2026.csv");
+    app.bulkSel = new Set(["Dec-2026", "Sep-2026"]);
+    assert.strictEqual(app.bulkName(), "kosh_Sep-2026_to_Dec-2026.csv");
+  });
+  test("description with embedded quotes round-trips through export -> splitCSVLine", () => {
+    app.bulkSel = new Set(["Oct-2026"]);
+    const row = app.buildCSV(app.bulkRows()).split("\n")[1];
+    const cols = Array.from(app.splitCSVLine(row));
+    assert.strictEqual(cols[1], 'Gift "special" box');
+    assert.strictEqual(cols[3], "500");
+  });
+  test("bulk-exported csv re-imports cleanly (all rows matched)", () => {
+    app.bulkSel = new Set(app.monthKeys());
+    const csv = app.buildCSV(app.bulkRows()).replace(/,recurring,/g, ",once,");
+    let msg = "";
+    app.alert = (m) => { msg = m; };
+    const FR = function () { this.readAsText = () => { this.result = csv; this.onload(); }; };
+    app.FileReader = FR;
+    app.importCSV({});
+    assert.ok(/Updated 4 row/.test(msg) && !/unmatched/.test(msg), msg);
+    assert.ok(app.expenses.every(e => e.kind === "once"));
   });
 }
 
