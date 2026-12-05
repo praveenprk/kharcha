@@ -38,6 +38,7 @@ body {
   padding:4px 10px; cursor:pointer; letter-spacing:.06em;
 }
 .export-row { display:flex; gap:6px; justify-content:flex-end; margin-top:4px; }
+.import-input { display:none; }
 .input-section { background:var(--bg2); border-bottom:1px solid var(--bg3); padding:14px 20px; }
 .input-label { font-size:10px; color:var(--muted); margin-bottom:8px; letter-spacing:.1em; text-transform:uppercase; }
 .input-row { display:flex; gap:8px; }
@@ -95,7 +96,7 @@ body {
   margin-bottom:3px; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis;
 }
-.expense-meta { font-size:11px; color:var(--muted); display:flex; gap:8px; }
+.expense-meta { font-size:11px; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; }
 .expense-amount { font-size:16px; font-weight:700; white-space:nowrap; }
 .del-btn { background:none; border:none; color:var(--muted); cursor:pointer; font-size:16px; padding:4px; }
 .del-btn:active { color:var(--red); }
@@ -126,6 +127,8 @@ body {
 .simple-table td.amt { text-align:right; font-weight:700; white-space:nowrap; }
 .budget-label { display:flex; justify-content:space-between; align-items:center; }
 .budget-edit { font-size:10px; color:var(--muted); border:1px solid var(--border); border-radius:5px; padding:2px 8px; background:transparent; cursor:pointer; }
+.kind-tag { cursor:pointer; text-decoration:underline; }
+.transfer-tag { color:#888; }
 </style>
 </head>
 <body>
@@ -141,12 +144,14 @@ body {
     <div class="export-row">
       <button class="export-btn" onclick="shareCSV()">⇪ Share</button>
       <button class="export-btn" onclick="exportCSV()">↓ CSV</button>
+      <button class="export-btn" onclick="document.getElementById('importFile').click()">⇧ Import</button>
     </div>
+    <input type="file" id="importFile" accept=".csv" class="import-input" onchange="onImportFile(this)">
   </div>
 </div>
 
 <div class="input-section">
-  <div class="input-label">Type naturally → smart parse</div>
+  <div class="input-label">Type naturally → smart parse · #once · #transfer · #cc</div>
   <div class="input-row">
     <input class="main-input" id="inp" type="text"
       placeholder="200 auto · 500 swiggy · 40k rent"
@@ -156,6 +161,8 @@ body {
   <div class="toast success" id="ok"></div>
   <div class="toast error" id="err">Samajh nahi aaya. Try: "200 auto" ya "500 swiggy"</div>
 </div>
+
+<div class="input-section hidden" id="pendingBox"></div>
 
 <div class="tabs">
   <button class="tab active" id="tLog" onclick="switchTab('log')">Log</button>
@@ -185,7 +192,7 @@ body {
     </div>
     <div class="summary-card">
       <div class="budget-label">
-        <div class="summary-total-label">FIXED (Rent, Subscription, Investment)</div>
+        <div class="summary-total-label">FIXED (Rent, Subscription, Investment) · recurring only</div>
         <button class="budget-edit" onclick="editBudget('fixed')">Edit</button>
       </div>
       <div class="summary-total" id="fTotal" style="font-size:22px">₹0</div>
@@ -194,20 +201,38 @@ body {
     </div>
     <div class="summary-card">
       <div class="budget-label">
-        <div class="summary-total-label">VARIABLE (everything else)</div>
+        <div class="summary-total-label">VARIABLE (everything else) · recurring only</div>
         <button class="budget-edit" onclick="editBudget('variable')">Edit</button>
       </div>
       <div class="summary-total" id="vTotal" style="font-size:22px">₹0</div>
       <div class="summary-sub" id="vRemaining"></div>
       <div class="progress-bg"><div class="progress-fill" id="vBar" style="width:0%"></div></div>
     </div>
+    <div class="summary-card">
+      <div class="summary-total-label">ONE-TIME SPEND (this view)</div>
+      <div class="summary-total" id="onceTotal" style="font-size:22px;color:var(--text)">₹0</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-total-label">RECURRING MONTHLY AVG (all-time)</div>
+      <div class="summary-total" id="avgMonthly" style="font-size:22px">₹0</div>
+      <div class="summary-sub" id="avgMonthlyNote"></div>
+    </div>
+    <div class="summary-card">
+      <div class="budget-label">
+        <div class="summary-total-label">CARD TRACKING</div>
+        <button class="budget-edit" onclick="editCardAnchor()">Edit anchor</button>
+      </div>
+      <div class="summary-sub">Card spend (this view): <b id="cardSpendView" style="color:var(--text)">₹0</b></div>
+      <div class="summary-sub">Unpaid balance: <b id="cardUnpaid" style="color:var(--red)">—</b></div>
+      <div class="summary-sub" id="cardUnpaidNote"></div>
+    </div>
     <div id="catList"></div>
   </div>
 </div>
 
 <script>
-const CATS = ["Rent","Groceries","Food/Swiggy","Transport","Personal Care","Entertainment","Medical","Investment","Subscription","Home Setup","Miscellaneous"];
-const COLORS = {"Rent":"#E74C3C","Groceries":"#27AE60","Food/Swiggy":"#F39C12","Transport":"#3498DB","Personal Care":"#9B59B6","Entertainment":"#1ABC9C","Medical":"#E67E22","Investment":"#2ECC71","Subscription":"#34495E","Home Setup":"#D4A017","Miscellaneous":"#95A5A6"};
+const CATS = ["Rent","Groceries","Food/Swiggy","Transport","Personal Care","Entertainment","Medical","Investment","Subscription","Home Setup","Maintenance","Shopping","Miscellaneous"];
+const COLORS = {"Rent":"#E74C3C","Groceries":"#27AE60","Food/Swiggy":"#F39C12","Transport":"#3498DB","Personal Care":"#9B59B6","Entertainment":"#1ABC9C","Medical":"#E67E22","Investment":"#2ECC71","Subscription":"#34495E","Home Setup":"#D4A017","Maintenance":"#5D6D7E","Shopping":"#EC407A","Miscellaneous":"#95A5A6"};
 const KW = {
   "Rent":["rent","landlord","owner","makaan"],
   "Groceries":["grocery","groceries","kirana","vegetables","sabzi","fruits","milk","doodh","bigbasket","zepto","blinkit","dmart","instamart"],
@@ -215,65 +240,161 @@ const KW = {
   "Transport":["auto","uber","ola","cab","bus","metro","train","petrol","fuel","parking","rapido","rickshaw","transport"],
   "Personal Care":["salon","barber","haircut","shampoo","soap","cream","grooming","haircare"],
   "Entertainment":["movie","netflix","prime","hotstar","spotify","game","pub","bar","beer","party","outing","concert"],
-  "Medical":["doctor","hospital","clinic","medicine","pharmacy","tablet","injection","checkup","health"],
+  "Medical":["doctor","hospital","clinic","medicine","pharmacy","tablet","injection","checkup","health","dental","dentist","test","lab"],
   "Investment":["sip","mutual fund","investment","elss","ppf","nps","stock","fd","groww","zerodha"],
   "Subscription":["claude","chatgpt","openai","subscription","youtube","apple","google","domain","hosting"],
-  "Home Setup":["furniture","mattress","sofa","curtain","curtains","blinds","appliance","decor","kitchenware","utensils","router","wifi","fan","lamp","shelf","wardrobe","ro","purifier","cot","chair","stove","fridge","refrigerator","washing machine","geyser","bed","installation","install","setup","electrician","plumber","carpenter"],
+  "Home Setup":["furniture","mattress","sofa","curtain","curtains","blinds","appliance","decor","kitchenware","utensils","router","wifi","fan","lamp","shelf","wardrobe","ro","purifier","cot","chair","stove","fridge","refrigerator","washing machine","geyser","bed"],
+  "Maintenance":["maintenance","society","repair","plumber","electrician","carpenter"],
+  "Shopping":["amazon","flipkart","myntra","gadget","clothes","purchase"],
   "Miscellaneous":[]
 };
 const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const CAT_TYPE={"Rent":"fixed","Subscription":"fixed","Investment":"fixed","Groceries":"variable","Food/Swiggy":"variable","Transport":"variable","Personal Care":"variable","Entertainment":"variable","Medical":"variable","Home Setup":"variable","Miscellaneous":"variable"};
-let expenses=[], filter="All", tab="log", activeMonth="All";
-let budget={fixed:0,variable:15500};
+const CAT_TYPE={"Rent":"fixed","Subscription":"fixed","Investment":"fixed","Groceries":"variable","Food/Swiggy":"variable","Transport":"variable","Personal Care":"variable","Entertainment":"variable","Medical":"variable","Home Setup":"variable","Maintenance":"variable","Shopping":"variable","Miscellaneous":"variable"};
+var expenses=[], filter="All", tab="log", activeMonth="All";
+var budget={fixed:0,variable:15500};
+var cardAnchor={openingBalance:0,asOfDate:null};
+var pendingQueue=[];
 
 function today(){const d=new Date();return`${d.getDate().toString().padStart(2,"0")}-${MONTHS[d.getMonth()]}-${d.getFullYear()}`;}
 function fmt(n){return"₹"+Number(n).toLocaleString("en-IN");}
-function load(){try{const s=localStorage.getItem("pk-kharcha");if(s)expenses=JSON.parse(s);}catch{}try{const b=localStorage.getItem("pk-kharcha-budget");if(b)budget=JSON.parse(b);}catch{}}
+
+function load(){
+  try{const s=localStorage.getItem("pk-kharcha");if(s)expenses=JSON.parse(s);}catch{}
+  try{const b=localStorage.getItem("pk-kharcha-budget");if(b)budget=JSON.parse(b);}catch{}
+  try{const c=localStorage.getItem("pk-kharcha-card");if(c)cardAnchor=JSON.parse(c);}catch{}
+  migrate();
+}
 function save(){try{localStorage.setItem("pk-kharcha",JSON.stringify(expenses));}catch{}}
 function saveBudget(){try{localStorage.setItem("pk-kharcha-budget",JSON.stringify(budget));}catch{}}
+function saveCardAnchor(){try{localStorage.setItem("pk-kharcha-card",JSON.stringify(cardAnchor));}catch{}}
+
 function monthKeyOf(dateStr){const p=dateStr.split("-");return p[1]+"-"+p[2];}
 
-function parse(text){
-  const t=text.trim().toLowerCase();
+function parseDMY(str){
+  if(!str)return new Date(NaN);
+  const p=String(str).split("-");
+  if(p.length!==3)return new Date(NaN);
+  const idx=MONTHS.indexOf(p[1]);
+  if(idx<0)return new Date(NaN);
+  const dd=parseInt(p[0]),yyyy=parseInt(p[2]);
+  if(isNaN(dd)||isNaN(yyyy))return new Date(NaN);
+  return new Date(yyyy,idx,dd);
+}
+
+// One-time migration: adds kind/entryType to legacy entries, backing up
+// raw storage first so no data is lost. Runs once (gated by schema flag).
+function migrate(){
+  if(localStorage.getItem("pk-kharcha-schema-v2")==="1")return;
+  if(expenses.length){
+    const raw=localStorage.getItem("pk-kharcha");
+    if(raw){try{localStorage.setItem(`pk-kharcha-backup-${Date.now()}`,raw);}catch{}}
+  }
+  let changed=false;
+  expenses=expenses.map(e=>{
+    if(e.kind&&e.entryType)return e;
+    changed=true;
+    return Object.assign({},e,{kind:e.kind||"recurring",entryType:e.entryType||"expense"});
+  });
+  if(changed)save();
+  try{localStorage.setItem("pk-kharcha-schema-v2","1");}catch{}
+}
+
+// Parses one natural-language segment into an expense entry.
+// Pure function (no DOM access) so it can be exercised directly by tests.
+function parseOne(segment){
+  let t=String(segment).trim().toLowerCase();
+  if(!t)return null;
+
+  let kind="recurring";
+  if(/#once\b/.test(t)){kind="once";t=t.replace(/#once\b/g,"").trim();}
+
+  let entryType="expense";
+  if(/#transfer\b/.test(t)){entryType="transfer";t=t.replace(/#transfer\b/g,"").trim();}
+
+  let forceCard=false;
+  if(/#cc\b/.test(t)){forceCard=true;t=t.replace(/#cc\b/g,"").trim();}
+
   const m=t.match(/\d[\d,]*/);
   if(!m)return null;
   const amount=parseInt(m[0].replace(/,/g,""));
   if(!amount||amount<=0)return null;
   const rem=t.replace(m[0],"").trim();
-  let category="Miscellaneous";
-  for(const[cat,words]of Object.entries(KW)){
-    if(cat==="Miscellaneous")continue;
-    if(words.some(w=>rem.includes(w)||t.includes(w))){category=cat;break;}
-  }
+
   let date=today();
   if(rem.includes("kal")||rem.includes("yesterday")){
     const d=new Date();d.setDate(d.getDate()-1);
     date=`${d.getDate().toString().padStart(2,"0")}-${MONTHS[d.getMonth()]}-${d.getFullYear()}`;
   }
-  let desc=rem.replace(/\b(kal|yesterday|aaj|today|se|ko|ke|ka|ki|ne)\b/g,"").replace(/\s+/g," ").trim();
-  if(!desc)desc=category;
-  desc=desc.charAt(0).toUpperCase()+desc.slice(1);
-  if(desc.length>30)desc=desc.substring(0,30);
+
   let mode="UPI";
   if(t.includes("cash"))mode="Cash";
   if(t.includes("card")||t.includes("credit")||t.includes("debit"))mode="Card";
-  return{id:Date.now(),date,description:desc,category,amount,mode};
+  if(forceCard)mode="Card";
+
+  let desc=rem.replace(/\b(kal|yesterday|aaj|today|se|ko|ke|ka|ki|ne)\b/g,"").replace(/\s+/g," ").trim();
+
+  if(entryType==="transfer"){
+    if(!desc)desc="Card Payment";
+    desc=desc.charAt(0).toUpperCase()+desc.slice(1);
+    if(desc.length>30)desc=desc.substring(0,30);
+    return{id:Date.now()+Math.floor(Math.random()*1000),date,description:desc,category:"Card Payment",amount,mode,kind,entryType,needsCategory:false};
+  }
+
+  let category=null;
+  for(const[cat,words]of Object.entries(KW)){
+    if(cat==="Miscellaneous")continue;
+    if(words.some(w=>rem.includes(w)||t.includes(w))){category=cat;break;}
+  }
+
+  let needsCategory=false;
+  if(!category){
+    if(amount>500)needsCategory=true;
+    else category="Miscellaneous";
+  }
+
+  if(!desc)desc=category||"Expense";
+  desc=desc.charAt(0).toUpperCase()+desc.slice(1);
+  if(desc.length>30)desc=desc.substring(0,30);
+
+  return{id:Date.now()+Math.floor(Math.random()*1000),date,description:desc,category,amount,mode,kind,entryType,needsCategory};
 }
 
 function add(){
   const inp=document.getElementById("inp");
   const val=inp.value.trim();
   if(!val)return;
-  const entry=parse(val);
-  if(!entry){showErr();return;}
-  expenses.unshift(entry);
+  const segments=val.split("·").map(s=>s.trim()).filter(Boolean);
+  if(!segments.length)return;
+
+  let lastOk=null, anyParsed=false;
+  segments.forEach(seg=>{
+    const entry=parseOne(seg);
+    if(!entry)return;
+    anyParsed=true;
+    if(entry.needsCategory){
+      pendingQueue.push(entry);
+    }else{
+      expenses.unshift(entry);
+      lastOk=entry;
+    }
+  });
   save();
   inp.value="";
-  showOk(entry);
+  if(lastOk)showOk(lastOk);
+  else if(!anyParsed)showErr();
+  renderPending();
   render();
 }
 
 function del(id){expenses=expenses.filter(e=>e.id!==id);save();render();}
+
+function toggleKind(id){
+  const e=expenses.find(x=>x.id===id);
+  if(!e||e.entryType==="transfer")return;
+  e.kind=e.kind==="once"?"recurring":"once";
+  save();
+  render();
+}
 
 function showOk(e){
   const ok=document.getElementById("ok"),err=document.getElementById("err");
@@ -285,6 +406,28 @@ function showErr(){
   const ok=document.getElementById("ok"),err=document.getElementById("err");
   ok.style.display="none";err.style.display="block";
   setTimeout(()=>err.style.display="none",3000);
+}
+
+function renderPending(){
+  const box=document.getElementById("pendingBox");
+  if(!pendingQueue.length){box.className="input-section hidden";box.innerHTML="";return;}
+  box.className="input-section";
+  const p=pendingQueue[0];
+  box.innerHTML=`
+    <div class="input-label">Pick a category — ${fmt(p.amount)} · "${p.description}" (${pendingQueue.length} pending)</div>
+    <div class="filters">${CATS.map(c=>`<button class="filter-btn" onclick="resolvePending('${c}')">${c}</button>`).join("")}</div>
+  `;
+}
+
+function resolvePending(cat){
+  const p=pendingQueue.shift();
+  if(!p)return;
+  p.category=cat;
+  p.needsCategory=false;
+  expenses.unshift(p);
+  save();
+  renderPending();
+  render();
 }
 
 function switchTab(t){
@@ -307,10 +450,11 @@ function monthFiltered(){
 
 function render(){
   const scope=monthFiltered();
-  const grand=scope.reduce((s,e)=>s+e.amount,0);
+  const grand=scope.filter(e=>e.entryType!=="transfer").reduce((s,e)=>s+e.amount,0);
   document.getElementById("grandTotal").textContent=fmt(grand);
   renderMonthRow();
   renderFilters();
+  renderPending();
   if(tab==="log")renderLog();
   else if(tab==="table")renderTable();
   else renderSummary();
@@ -337,10 +481,12 @@ function renderFilters(){
   ).join("");
 }
 
+function setFilter(c){filter=c;render();}
+
 function renderLog(){
   const scope=monthFiltered();
   const f=filter==="All"?scope:scope.filter(e=>e.category===filter);
-  const total=f.reduce((s,e)=>s+e.amount,0);
+  const total=f.filter(e=>e.entryType!=="transfer").reduce((s,e)=>s+e.amount,0);
   document.getElementById("entryCount").textContent=`${f.length} entries`;
   document.getElementById("filtTotal").textContent=fmt(total);
   const list=document.getElementById("expList");
@@ -349,7 +495,14 @@ function renderLog(){
     <div class="expense-item" style="border-left-color:${COLORS[e.category]||"#555"}">
       <div class="expense-info">
         <div class="expense-desc">${e.description}</div>
-        <div class="expense-meta"><span>${e.date}</span><span style="color:${COLORS[e.category]}">${e.category}</span><span>${e.mode}</span></div>
+        <div class="expense-meta">
+          <span>${e.date}</span>
+          <span style="color:${COLORS[e.category]||"#555"}">${e.category}</span>
+          <span>${e.mode}</span>
+          ${e.entryType==="transfer"
+            ?'<span class="transfer-tag">⇄ Transfer</span>'
+            :`<span class="kind-tag" onclick="toggleKind(${e.id})" style="color:${e.kind==="once"?"var(--accent)":"var(--muted)"}">${e.kind==="once"?"One-time":"Recurring"}</span>`}
+        </div>
       </div>
       <div class="expense-amount">${fmt(e.amount)}</div>
       <button class="del-btn" onclick="del(${e.id})">✕</button>
@@ -361,17 +514,28 @@ function renderTable(){
   const f=filter==="All"?scope:scope.filter(e=>e.category===filter);
   const tbl=document.getElementById("simpleTable");
   if(!f.length){tbl.innerHTML='<tr><td class="empty-state">Koi entry nahi.</td></tr>';return;}
-  tbl.innerHTML=`<tr><th>Date</th><th>Desc</th><th>Category</th><th style="text-align:right">Amount</th></tr>`+
-    f.map(e=>`<tr><td>${e.date}</td><td>${e.description}</td><td style="color:${COLORS[e.category]}">${e.category}</td><td class="amt">${fmt(e.amount)}</td></tr>`).join("");
+  tbl.innerHTML=`<tr><th>Date</th><th>Desc</th><th>Category</th><th>Kind</th><th style="text-align:right">Amount</th></tr>`+
+    f.map(e=>`<tr>
+      <td>${e.date}</td>
+      <td>${e.description}</td>
+      <td style="color:${COLORS[e.category]||"#555"}">${e.category}</td>
+      <td>${e.entryType==="transfer"?'<span class="transfer-tag">⇄ Transfer</span>':`<span class="kind-tag" onclick="toggleKind(${e.id})">${e.kind==="once"?"One-time":"Recurring"}</span>`}</td>
+      <td class="amt">${fmt(e.amount)}</td>
+    </tr>`).join("");
 }
 
 function renderSummary(){
   const scope=monthFiltered();
-  const grand=scope.reduce((s,e)=>s+e.amount,0);
+  const spendScope=scope.filter(e=>e.entryType!=="transfer");
+  const grand=spendScope.reduce((s,e)=>s+e.amount,0);
   document.getElementById("sTotal").textContent=fmt(grand);
 
-  const fixedTotal=scope.filter(e=>CAT_TYPE[e.category]==="fixed").reduce((s,e)=>s+e.amount,0);
-  const varTotal=scope.filter(e=>CAT_TYPE[e.category]==="variable").reduce((s,e)=>s+e.amount,0);
+  const recurringScope=spendScope.filter(e=>e.kind==="recurring");
+  const onceScope=spendScope.filter(e=>e.kind==="once");
+
+  const fixedTotal=recurringScope.filter(e=>CAT_TYPE[e.category]==="fixed").reduce((s,e)=>s+e.amount,0);
+  const varTotal=recurringScope.filter(e=>CAT_TYPE[e.category]==="variable").reduce((s,e)=>s+e.amount,0);
+  const onceTotal=onceScope.reduce((s,e)=>s+e.amount,0);
 
   document.getElementById("fTotal").textContent=fmt(fixedTotal);
   document.getElementById("fRemaining").textContent=budget.fixed>0?(fixedTotal>budget.fixed?`Budget ${fmt(budget.fixed)} exceeded by ${fmt(fixedTotal-budget.fixed)}`:`Budget: ${fmt(budget.fixed)} · Remaining: ${fmt(budget.fixed-fixedTotal)}`):"No budget set";
@@ -385,7 +549,37 @@ function renderSummary(){
   document.getElementById("vBar").style.width=vPct+"%";
   document.getElementById("vBar").style.background=budget.variable>0&&varTotal>budget.variable?"#E74C3C":"#C8B560";
 
-  const cats=CATS.map(c=>({cat:c,total:scope.filter(e=>e.category===c).reduce((s,e)=>s+e.amount,0)})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total);
+  document.getElementById("onceTotal").textContent=fmt(onceTotal);
+
+  const allRecurring=expenses.filter(e=>e.entryType!=="transfer"&&e.kind==="recurring");
+  const allRecurringTotal=allRecurring.reduce((s,e)=>s+e.amount,0);
+  const distinctMonths=new Set(allRecurring.map(e=>monthKeyOf(e.date)));
+  const monthCount=distinctMonths.size||1;
+  const avgMonthly=allRecurringTotal/monthCount;
+  document.getElementById("avgMonthly").textContent=fmt(Math.round(avgMonthly));
+  document.getElementById("avgMonthlyNote").textContent=`${fmt(allRecurringTotal)} recurring over ${monthCount} month${monthCount>1?"s":""} (all-time, ignores month filter)`;
+
+  const cardSpendThisView=spendScope.filter(e=>e.mode==="Card").reduce((s,e)=>s+e.amount,0);
+  document.getElementById("cardSpendView").textContent=fmt(cardSpendThisView);
+
+  if(!cardAnchor.asOfDate){
+    document.getElementById("cardUnpaid").textContent="—";
+    document.getElementById("cardUnpaidNote").textContent="Set anchor to compute balance";
+  }else{
+    const anchorDate=parseDMY(cardAnchor.asOfDate);
+    if(isNaN(anchorDate.getTime())){
+      document.getElementById("cardUnpaid").textContent="—";
+      document.getElementById("cardUnpaidNote").textContent="Anchor date invalid — re-edit";
+    }else{
+      const spendSince=expenses.filter(e=>e.entryType!=="transfer"&&e.mode==="Card"&&parseDMY(e.date)>=anchorDate).reduce((s,e)=>s+e.amount,0);
+      const paidSince=expenses.filter(e=>e.entryType==="transfer"&&parseDMY(e.date)>=anchorDate).reduce((s,e)=>s+e.amount,0);
+      const unpaid=cardAnchor.openingBalance+spendSince-paidSince;
+      document.getElementById("cardUnpaid").textContent=fmt(unpaid);
+      document.getElementById("cardUnpaidNote").textContent=`Anchor: ${fmt(cardAnchor.openingBalance)} as of ${cardAnchor.asOfDate} (all-time, ignores month filter)`;
+    }
+  }
+
+  const cats=CATS.map(c=>({cat:c,total:spendScope.filter(e=>e.category===c).reduce((s,e)=>s+e.amount,0)})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total);
   document.getElementById("catList").innerHTML=cats.map(({cat,total})=>`
     <div class="cat-item">
       <div class="cat-row"><span class="cat-name" style="color:${COLORS[cat]}">${cat}</span><span class="cat-amount">${fmt(total)}</span></div>
@@ -398,17 +592,33 @@ function editBudget(type){
   const cur=budget[type]||0;
   const val=prompt(`${type==="fixed"?"Fixed":"Variable"} budget kitna rakhna hai?`,cur);
   if(val===null)return;
-  const n=parseInt(val.replace(/,/g,""));
+  const n=parseInt(String(val).replace(/,/g,""));
   if(isNaN(n)||n<0)return;
   budget[type]=n;
   saveBudget();
   render();
 }
 
+function editCardAnchor(){
+  const curBal=cardAnchor.openingBalance||0;
+  const balVal=prompt("Opening (current due) card balance as of anchor date?",curBal);
+  if(balVal===null)return;
+  const bal=parseInt(String(balVal).replace(/,/g,""));
+  if(isNaN(bal)||bal<0)return;
+  const curDate=cardAnchor.asOfDate||today();
+  const dateVal=prompt('Anchor date (format DD-Mon-YYYY, e.g. "05-Dec-2026")',curDate);
+  if(dateVal===null)return;
+  const d=parseDMY(dateVal.trim());
+  if(isNaN(d.getTime())){alert('Date format not recognised. Use DD-Mon-YYYY, e.g. 05-Dec-2026.');return;}
+  cardAnchor={openingBalance:bal,asOfDate:dateVal.trim()};
+  saveCardAnchor();
+  render();
+}
+
 function getCSV(){
   const scope=monthFiltered();
   if(!scope.length)return null;
-  return["Date,Description,Category,Amount,Payment Mode",...scope.map(e=>`${e.date},"${e.description}",${e.category},${e.amount},${e.mode}`)].join("\n");
+  return["Date,Description,Category,Amount,Payment Mode,Kind,Type",...scope.map(e=>`${e.date},"${e.description}",${e.category},${e.amount},${e.mode},${e.kind},${e.entryType}`)].join("\n");
 }
 
 function exportCSV(){
@@ -429,6 +639,67 @@ async function shareCSV(){
   }else{
     exportCSV();
   }
+}
+
+function splitCSVLine(line){
+  const out=[];let cur="";let inQ=false;
+  for(let i=0;i<line.length;i++){
+    const ch=line[i];
+    if(ch==='"'){inQ=!inQ;continue;}
+    if(ch===","&&!inQ){out.push(cur);cur="";continue;}
+    cur+=ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+function importCSV(file){
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const text=String(reader.result||"");
+    const lines=text.split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2){alert("CSV has no data rows.");return;}
+    const header=splitCSVLine(lines[0]).map(h=>h.trim().toLowerCase());
+    const idx={
+      date:header.indexOf("date"),
+      desc:header.indexOf("description"),
+      cat:header.indexOf("category"),
+      amt:header.indexOf("amount"),
+      kind:header.indexOf("kind"),
+      type:header.indexOf("type")
+    };
+    if(idx.date<0||idx.desc<0||idx.amt<0){alert("CSV missing required columns (Date, Description, Amount).");return;}
+
+    let updated=0,unmatched=0;
+    for(let i=1;i<lines.length;i++){
+      const cols=splitCSVLine(lines[i]);
+      if(!cols.length)continue;
+      const rowDate=(cols[idx.date]||"").trim();
+      const rowDesc=(cols[idx.desc]||"").trim();
+      const rowAmt=parseInt(String(cols[idx.amt]||"").replace(/,/g,""));
+      const rowCat=idx.cat>=0?(cols[idx.cat]||"").trim():null;
+      const rowKind=idx.kind>=0?(cols[idx.kind]||"").trim():null;
+      const rowType=idx.type>=0?(cols[idx.type]||"").trim():null;
+
+      const match=expenses.find(e=>e.date===rowDate&&e.description.toLowerCase()===rowDesc.toLowerCase()&&e.amount===rowAmt);
+      if(!match){unmatched++;continue;}
+      if(rowCat)match.category=rowCat;
+      if(rowKind==="recurring"||rowKind==="once")match.kind=rowKind;
+      if(rowType==="expense"||rowType==="transfer")match.entryType=rowType;
+      updated++;
+    }
+    save();
+    render();
+    alert(`Import done. Updated ${updated} row(s)${unmatched?`, ${unmatched} unmatched (skipped)`:""}.`);
+  };
+  reader.readAsText(file);
+}
+
+function onImportFile(input){
+  const file=input.files&&input.files[0];
+  if(!file)return;
+  importCSV(file);
+  input.value="";
 }
 
 document.getElementById("inp").addEventListener("keydown",e=>{if(e.key==="Enter")add();});
