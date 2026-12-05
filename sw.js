@@ -1,4 +1,4 @@
-const CACHE = "kharcha-v3";
+const CACHE = "kosh-v1";
 const FILES = ["/", "/index.html", "/manifest.json"];
 
 self.addEventListener("install", e => {
